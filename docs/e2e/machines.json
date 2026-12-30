@@ -1,0 +1,106 @@
+{
+  "machines": [
+    {
+      "id": "mch_922184f05b8899b06d9b",
+      "inside": {
+        "args": [
+          "sh",
+          "-c",
+          "sleep 3600"
+        ],
+        "command": [],
+        "env": {
+          "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+        },
+        "envFrom": [],
+        "files": [],
+        "services": []
+      },
+      "labels": {},
+      "made": "2026-12-30T22:24:47.467783320Z",
+      "name": "demo-a",
+      "needs": {
+        "architecture": "x86-64"
+      },
+      "on": "worker-0",
+      "phase": "running",
+      "shape": {
+        "cpus": 1,
+        "devices": [
+          {
+            "disk": "dsk_d2fb97dc13fe841ea987",
+            "kind": "block",
+            "name": "boot"
+          },
+          {
+            "address": "10.64.0.2",
+            "egress": true,
+            "kind": "net",
+            "name": "eth0",
+            "names": [],
+            "network": "net_803f04da9588de6feab9"
+          }
+        ],
+        "kind": "oci",
+        "memory": 1073741824,
+        "most": {
+          "cpus": 1,
+          "memory": 1073741824
+        }
+      },
+      "tags": [],
+      "wanted": "running"
+    },
+    {
+      "id": "mch_1f0f9e8e0c763b0486c8",
+      "inside": {
+        "args": [
+          "sh",
+          "-c",
+          "sleep 3600"
+        ],
+        "command": [],
+        "env": {
+          "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+        },
+        "envFrom": [],
+        "files": [],
+        "services": []
+      },
+      "labels": {},
+      "made": "2026-12-30T22:24:55.138321687Z",
+      "name": "demo-b",
+      "needs": {
+        "architecture": "x86-64"
+      },
+      "on": "worker-0",
+      "phase": "running",
+      "shape": {
+        "cpus": 1,
+        "devices": [
+          {
+            "disk": "dsk_c1a65bf87a5096439f51",
+            "kind": "block",
+            "name": "boot"
+          },
+          {
+            "address": "10.64.0.3",
+            "egress": true,
+            "kind": "net",
+            "name": "eth0",
+            "names": [],
+            "network": "net_803f04da9588de6feab9"
+          }
+        ],
+        "kind": "oci",
+        "memory": 1073741824,
+        "most": {
+          "cpus": 1,
+          "memory": 1073741824
+        }
+      },
+      "tags": [],
+      "wanted": "running"
+    }
+  ]
+}

@@ -143,13 +143,24 @@ export VXKEY_UPSTREAM_KEY='the real cluster API key'   # do not put it in argv
 
 - `--upstream` accepts `host:port` (plaintext inside a trusted network) or
   `https://host` with `--upstream-ca`. Prefer TLS to the control API.
-- `vx` expects an API DNS name over TLS on port 443 and does not accept
-  `host:port`. Put a DNS name in front of the gateway and use a certificate the
-  client trusts. A TLS terminator is fine as long as it forwards gRPC.
+- `vx` 0.1.27 dials **port 7400 and only port 7400**, and it treats
+  `VIRTAX_API` as a hostname, not `host:port`. Run the gateway on 7400 of an
+  address that name resolves to; see [docs/E2E.md](docs/E2E.md) for the measured
+  behaviour. Plaintext on 7400 is what the recorded run used; a TLS terminator
+  in front is possible but was not exercised, so verify it with `vx` first.
 - The root key is read from `VXKEY_UPSTREAM_KEY`. `--upstream-key` exists for
   compatibility but is visible in `ps`; prefer the environment.
 - `--audit-log` and `--revoke-file` are created `0600`. The admin socket is
   `0600` and local-only.
+
+## Verified on a real cluster
+
+`docs/E2E.md` records a run against virtax 0.1.27 (one control node, one worker,
+one ingress), driven by the real `vx` 0.1.27 client, with the raw transcripts in
+`docs/e2e/`: allowed `Machine/Get`, object denial, method denial, a real
+`Inside/Exec` stream (`hello-from-demo-a`, `uid=0(root)`), tampered-token
+rejection, live revoke, revoke surviving a gateway restart, and the audit lines
+for each. Re-run it with `scripts/e2e-real.sh`.
 
 ## Demo path
 
@@ -159,7 +170,7 @@ export VXKEY_UPSTREAM_KEY='the real cluster API key'   # do not put it in argv
 4. Point the client at the gateway:
 
    ```bash
-   export VIRTAX_API=https://vxkey.example.com
+   export VIRTAX_API=vxkey.internal      # a hostname resolving to the gateway; port 7400
    export VIRTAX_API_KEY="$TOKEN"
    vx machine get mch_A
    vx machine exec --no-terminal mch_A -- sh -c 'echo hello from A'

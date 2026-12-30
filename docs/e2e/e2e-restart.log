@@ -1,0 +1,5 @@
+$ vxkey serve ... (restarted with the same --revoke-file)
+
+$ /tmp/vx machine get mch_922184f05b8899b06d9b --json   # token revoked before the restart
+{"failure":"forbidden","reason":"token revoked"}
+(exit 6)

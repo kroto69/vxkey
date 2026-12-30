@@ -1,0 +1,168 @@
+
+### client, and an unscoped call that the token does not allow
+$ /tmp/vx version
+vx 0.1.27, built from 8b14ca6b60289398feee5ab58a68d2617f6577f2.
+(exit 0)
+$ /tmp/vx node list --json
+{"failure":"forbidden","reason":"method_not_allowed"}
+(exit 6)
+
+### 1. allowed call returns real backend data
+$ /tmp/vx machine get mch_922184f05b8899b06d9b --json
+{
+  "id": "mch_922184f05b8899b06d9b",
+  "inside": {
+    "args": [
+      "sh",
+      "-c",
+      "sleep 3600"
+    ],
+    "command": [],
+    "env": {
+      "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    },
+    "envFrom": [],
+    "files": [],
+    "services": []
+  },
+  "labels": {},
+  "made": "2026-12-30T22:24:47.467783320Z",
+  "name": "demo-a",
+  "needs": {
+    "architecture": "x86-64"
+  },
+  "on": "worker-0",
+  "phase": "running",
+  "shape": {
+    "cpus": 1,
+    "devices": [
+      {
+        "disk": "dsk_d2fb97dc13fe841ea987",
+        "kind": "block",
+        "name": "boot"
+      },
+      {
+        "address": "10.64.0.2",
+        "egress": true,
+        "kind": "net",
+        "name": "eth0",
+        "names": [],
+        "network": "net_803f04da9588de6feab9"
+      }
+    ],
+    "kind": "oci",
+    "memory": 1073741824,
+    "most": {
+      "cpus": 1,
+      "memory": 1073741824
+    }
+  },
+  "tags": [],
+  "wanted": "running"
+}
+(exit 0)
+
+### 2. same method, object outside the token
+$ /tmp/vx machine get mch_1f0f9e8e0c763b0486c8 --json
+{"failure":"forbidden","reason":"object_not_allowed"}
+(exit 6)
+
+### 3. method outside the token
+$ /tmp/vx machine remove mch_922184f05b8899b06d9b --json
+{"failure":"forbidden","reason":"method_not_allowed"}
+(exit 6)
+
+### 4. bidirectional stream executes for real
+$ /tmp/vx machine exec --no-terminal mch_922184f05b8899b06d9b -- sh -c echo hello-from-$(hostname); id
+hello-from-demo-a
+uid=0(root) gid=0(root) groups=0(root),10(wheel)
+(exit 0)
+
+### 5. tampered token rejected, the real one still works
+$ /tmp/vx machine get mch_922184f05b8899b06d9b --json
+{"failure":"forbidden","reason":"invalid token"}
+(exit 6)
+$ /tmp/vx machine get mch_922184f05b8899b06d9b --json
+{
+  "id": "mch_922184f05b8899b06d9b",
+  "inside": {
+    "args": [
+      "sh",
+      "-c",
+      "sleep 3600"
+    ],
+    "command": [],
+    "env": {
+      "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    },
+    "envFrom": [],
+    "files": [],
+    "services": []
+  },
+  "labels": {},
+  "made": "2026-12-30T22:24:47.467783320Z",
+  "name": "demo-a",
+  "needs": {
+    "architecture": "x86-64"
+  },
+  "on": "worker-0",
+  "phase": "running",
+  "shape": {
+    "cpus": 1,
+    "devices": [
+      {
+        "disk": "dsk_d2fb97dc13fe841ea987",
+        "kind": "block",
+        "name": "boot"
+      },
+      {
+        "address": "10.64.0.2",
+        "egress": true,
+        "kind": "net",
+        "name": "eth0",
+        "names": [],
+        "network": "net_803f04da9588de6feab9"
+      }
+    ],
+    "kind": "oci",
+    "memory": 1073741824,
+    "most": {
+      "cpus": 1,
+      "memory": 1073741824
+    }
+  },
+  "tags": [],
+  "wanted": "running"
+}
+(exit 0)
+
+### 6. revoke over the admin socket
+$ /tmp/vxkey/vxkey revoke --admin-sock /tmp/gw/admin.sock tok_6382bd1dfc370e0c076791e6f529474d
+revoked tok_6382bd1dfc370e0c076791e6f529474d
+(exit 0)
+$ /tmp/vx machine get mch_922184f05b8899b06d9b --json
+{"failure":"forbidden","reason":"token revoked"}
+(exit 6)
+restart the gateway with the same --revoke-file and repeat the call to prove persistence
+
+### 7. audit decisions
+{"ts":"2026-12-30T22:31:00.313529447Z","jti":"tok_95054f9dca82361cdb937dbbdb18ca41","sub":"e2e-record","method":"/virtax.control.machine.Machine/Get","target":"mch_922184f05b8899b06d9b","decision":"allow","reason":"allowed"}
+{"ts":"2026-12-30T22:31:00.31356405Z","jti":"tok_95054f9dca82361cdb937dbbdb18ca41","sub":"e2e-record","method":"/virtax.control.cluster.Cluster/Leadership","decision":"deny","reason":"method_not_allowed"}
+{"ts":"2026-12-30T22:31:00.324567399Z","jti":"tok_95054f9dca82361cdb937dbbdb18ca41","sub":"e2e-record","method":"/virtax.control.cluster.Cluster/Leadership","decision":"deny","reason":"method_not_allowed"}
+{"ts":"2026-12-30T22:31:00.324703056Z","jti":"tok_95054f9dca82361cdb937dbbdb18ca41","sub":"e2e-record","method":"/virtax.control.machine.Machine/Get","target":"mch_922184f05b8899b06d9b","decision":"allow","reason":"allowed"}
+{"ts":"2026-12-30T22:31:21.171163318Z","jti":"tok_6382bd1dfc370e0c076791e6f529474d","sub":"e2e-record","method":"/virtax.control.cluster.Cluster/Leadership","decision":"deny","reason":"method_not_allowed"}
+{"ts":"2026-12-30T22:31:21.171304633Z","jti":"tok_6382bd1dfc370e0c076791e6f529474d","sub":"e2e-record","method":"/virtax.control.cluster.Cluster/Nodes","decision":"deny","reason":"method_not_allowed"}
+{"ts":"2026-12-30T22:31:21.174811886Z","jti":"tok_6382bd1dfc370e0c076791e6f529474d","sub":"e2e-record","method":"/virtax.control.machine.Machine/Get","target":"mch_922184f05b8899b06d9b","decision":"allow","reason":"allowed"}
+{"ts":"2026-12-30T22:31:21.174933872Z","jti":"tok_6382bd1dfc370e0c076791e6f529474d","sub":"e2e-record","method":"/virtax.control.cluster.Cluster/Leadership","decision":"deny","reason":"method_not_allowed"}
+{"ts":"2026-12-30T22:31:21.178250985Z","jti":"tok_6382bd1dfc370e0c076791e6f529474d","sub":"e2e-record","method":"/virtax.control.cluster.Cluster/Leadership","decision":"deny","reason":"method_not_allowed"}
+{"ts":"2026-12-30T22:31:21.178381202Z","jti":"tok_6382bd1dfc370e0c076791e6f529474d","sub":"e2e-record","method":"/virtax.control.machine.Machine/Get","target":"mch_1f0f9e8e0c763b0486c8","decision":"deny","reason":"object_not_allowed"}
+{"ts":"2026-12-30T22:31:21.181356264Z","jti":"tok_6382bd1dfc370e0c076791e6f529474d","sub":"e2e-record","method":"/virtax.control.cluster.Cluster/Leadership","decision":"deny","reason":"method_not_allowed"}
+{"ts":"2026-12-30T22:31:21.18148466Z","jti":"tok_6382bd1dfc370e0c076791e6f529474d","sub":"e2e-record","method":"/virtax.control.machine.Machine/Remove","decision":"deny","reason":"method_not_allowed"}
+{"ts":"2026-12-30T22:31:21.184397817Z","jti":"tok_6382bd1dfc370e0c076791e6f529474d","sub":"e2e-record","method":"/virtax.control.cluster.Cluster/Leadership","decision":"deny","reason":"method_not_allowed"}
+{"ts":"2026-12-30T22:31:21.184409915Z","jti":"tok_6382bd1dfc370e0c076791e6f529474d","sub":"e2e-record","method":"/virtax.control.inside.Inside/Exec","target":"mch_922184f05b8899b06d9b","decision":"allow","reason":"allowed"}
+{"ts":"2026-12-30T22:31:21.193323002Z","method":"/virtax.control.machine.Machine/Get","decision":"deny","reason":"invalid_token"}
+{"ts":"2026-12-30T22:31:21.193432829Z","method":"/virtax.control.cluster.Cluster/Leadership","decision":"deny","reason":"invalid_token"}
+{"ts":"2026-12-30T22:31:21.196349662Z","jti":"tok_6382bd1dfc370e0c076791e6f529474d","sub":"e2e-record","method":"/virtax.control.cluster.Cluster/Leadership","decision":"deny","reason":"method_not_allowed"}
+{"ts":"2026-12-30T22:31:21.196489956Z","jti":"tok_6382bd1dfc370e0c076791e6f529474d","sub":"e2e-record","method":"/virtax.control.machine.Machine/Get","target":"mch_922184f05b8899b06d9b","decision":"allow","reason":"allowed"}
+{"ts":"2026-12-30T22:31:21.207617024Z","jti":"tok_6382bd1dfc370e0c076791e6f529474d","sub":"e2e-record","method":"/virtax.control.cluster.Cluster/Leadership","decision":"deny","reason":"revoked"}
+{"ts":"2026-12-30T22:31:21.20768681Z","jti":"tok_6382bd1dfc370e0c076791e6f529474d","sub":"e2e-record","method":"/virtax.control.machine.Machine/Get","decision":"deny","reason":"revoked"}

@@ -1,0 +1,63 @@
+{
+  "controls": [
+    {
+      "applies": {
+        "from": 5,
+        "to": 15
+      },
+      "architecture": "x86-64",
+      "at": "10.255.255.251",
+      "build": "c4473dc9b62ba4b2",
+      "cpus": 2,
+      "kind": "control",
+      "memoryTotal": 8350150656,
+      "name": "ctl-0"
+    }
+  ],
+  "leader": "ctl-0",
+  "members": [
+    {
+      "applies": {
+        "from": 5,
+        "to": 15
+      },
+      "at": "10.255.255.249",
+      "build": "c4473dc9b62ba4b2",
+      "cpus": 2,
+      "disk": 105089261568,
+      "diskCached": 17309696,
+      "diskUnpushed": 0,
+      "diskUsed": 9462321152,
+      "has": {
+        "architecture": "x86-64"
+      },
+      "health": "alive",
+      "kind": "worker",
+      "membership": "serving",
+      "memoryGiven": 2147483648,
+      "memoryInUse": 1473216512,
+      "memoryReclaimable": 2021707776,
+      "memoryTotal": 8350150656,
+      "name": "worker-0",
+      "overcommit": 1.0,
+      "placement": "included",
+      "pool": 68719476736,
+      "poolFree": 68451041280
+    },
+    {
+      "applies": {
+        "from": 5,
+        "to": 15
+      },
+      "architecture": "x86-64",
+      "at": "10.255.255.250",
+      "build": "c4473dc9b62ba4b2",
+      "cpus": 2,
+      "health": "alive",
+      "kind": "ingress",
+      "membership": "serving",
+      "memoryTotal": 8350150656,
+      "name": "ingress-0"
+    }
+  ]
+}
