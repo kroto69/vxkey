@@ -1,0 +1,226 @@
+# vxkey
+
+Scoped capability gateway for the [virtax](https://virtax.dev) control API.
+
+A virtax API key is all-or-nothing: `ApiKey` has no scope fields, and the
+control API's gate accepts any unexpired key for every service. One key leaked
+from a CI runner, a `.env`, or an agent sandbox can read secrets, exec into and
+copy disks from every machine, and remove machines cluster-wide.
+
+`vxkey` puts a small gRPC gateway in front of the control API. The real cluster
+key stays inside the gateway. Clients get an Ed25519-signed, short-lived token
+that names the exact gRPC methods and object IDs it may use. Everything else is
+denied by default. The `vx` CLI and the SDKs keep sending
+`authorization: Bearer <token>`; only `VIRTAX_API` changes.
+
+```text
+vx / SDK ── Bearer <vxkey-token> ──▶ vxkey ── Bearer <cluster-key> ──▶ control API
+                                      │
+                                      ├─ signature + expiry + revocation
+                                      ├─ method allowlist (deny by default)
+                                      ├─ protobuf object-ID check
+                                      └─ JSONL audit decision
+```
+
+## What it does
+
+- Verifies a compact `<payload>.<signature>` token with Ed25519.
+- Enforces a per-token method allowlist. A method not in the token never
+  reaches the upstream.
+- Decodes the first protobuf request frame and checks the resource ID against
+  the token: machine for `Machine/Get`, `Machine/Remove` and `Inside/Exec`,
+  disk for `Disk/Copy`, and `store/name` for `Secret/Get`.
+- Proxies unary, client-streaming, server-streaming and bidirectional streams
+  without buffering after the first frame, preserving headers, trailers and
+  gRPC status, and propagating cancellation.
+- Supports live revocation over a local Unix socket. Revocation is persisted
+  with an atomic write and mode `0600`.
+- Writes one JSON decision per request to a JSONL audit log.
+- Never logs, returns or writes the upstream cluster key.
+
+## The gap this closes
+
+From the upstream source at `main` (checked 30 December 2026):
+
+- `cluster/proto/virtax/cluster/access.proto`: `ApiKey` has only
+  `id, of, made, expires, used, name, labels, tags`. No scope or role.
+- `control/api/proto/virtax/control/access.proto`: `CreateKeyRequest` has only
+  `expires` and `described`.
+- `control/bin/src/gate.rs`: any matching, unexpired key becomes
+  `Caller { person, With::Key(id) }`. Resource services only require a proven
+  caller; they do not consult the key ID.
+- `control/bin/src/machine.rs`: `Machine/Remove` is `Given` + `propose`, with no
+  owner or label check. `Secret/Get` likewise has no per-key rule.
+
+Two corrections to common assumptions:
+
+- An API key **cannot mint another key**: `Access/CreateKey` requires a
+  person/session (`person_caller` rejects `With::Key`). A stolen key is still
+  full read/exec/delete/secrets within the cluster.
+- `expires` is optional; a key without it does not expire.
+
+`vxkey` does not patch virtax. It enforces the missing boundary outside the
+control API while keeping the client contract identical.
+
+## gRPC method and extraction map
+
+| Full method | Kind | First-frame target |
+|---|---|---|
+| `/virtax.control.machine.Machine/Get` | unary | field `1` string `machine` |
+| `/virtax.control.machine.Machine/Remove` | unary | field `1` string `machine` |
+| `/virtax.control.inside.Inside/Exec` | bidi stream | `ExecRequest.start` (field `1`) → `ExecStart.machine` (field `1`), path `1.1` |
+| `/virtax.control.disk.Disk/Copy` | unary | field `1` string `disk` |
+| `/virtax.control.secret.Secret/Get` | unary | field `1` `SecretRef` → `store` (field `1`) / `name` (field `2`), target `store/name` |
+
+Methods not in this table can still be allowed by a token, but only the method
+allowlist applies to them. Add an extraction entry before allowing a method
+whose object must be constrained. Everything is deny-by-default.
+
+## Build
+
+Requires Go 1.23+.
+
+```bash
+go build -o vxkey ./cmd/vxkey
+go test ./...
+```
+
+The tests include an end-to-end raw gRPC upstream that checks method denial,
+object denial, header/trailer propagation, bidirectional streaming, upstream
+status propagation, live revocation, invalid tokens and the audit log.
+
+## Key and token management
+
+```bash
+./vxkey keygen                         # private.key (0600), public.key
+./vxkey mint --key private.key \
+  --method /virtax.control.machine.Machine/Get \
+  --method /virtax.control.inside.Inside/Exec \
+  --machine mch_alpha_01 \
+  --ttl 10m --sub ci-runner-42          # prints the token
+./vxkey verify TOKEN                    # prints claims
+./vxkey revoke --admin-sock /tmp/vxkey.sock tok_...
+```
+
+The token payload looks like:
+
+```json
+{
+  "jti": "tok_...",
+  "sub": "ci-runner-42",
+  "iat": 1767110400,
+  "exp": 1767114000,
+  "methods": [
+    "/virtax.control.machine.Machine/Get",
+    "/virtax.control.inside.Inside/Exec"
+  ],
+  "objects": {
+    "machine": ["mch_alpha_01"],
+    "disk": [],
+    "secret": []
+  }
+}
+```
+
+`methods` is mandatory. An empty or missing `objects.<kind>` means no access to
+that kind; an object ID not in the list is denied. A method that is mapped to an
+object kind but whose request cannot be decoded is denied (`malformed_request`).
+
+## Run
+
+```bash
+export VXKEY_UPSTREAM_KEY='the real cluster API key'   # do not put it in argv
+./vxkey serve \
+  --upstream control.internal:443 \
+  --upstream-ca cluster-ca.pem \
+  --listen 0.0.0.0:443 \
+  --tls-cert fullchain.pem --tls-key key.pem \
+  --pubkey public.key \
+  --audit-log vxkey-audit.jsonl \
+  --revoke-file vxkey-revoked.json \
+  --admin-sock /tmp/vxkey.sock
+```
+
+- `--upstream` accepts `host:port` (plaintext inside a trusted network) or
+  `https://host` with `--upstream-ca`. Prefer TLS to the control API.
+- `vx` expects an API DNS name over TLS on port 443 and does not accept
+  `host:port`. Put a DNS name in front of the gateway and use a certificate the
+  client trusts. A TLS terminator is fine as long as it forwards gRPC.
+- The root key is read from `VXKEY_UPSTREAM_KEY`. `--upstream-key` exists for
+  compatibility but is visible in `ps`; prefer the environment.
+- `--audit-log` and `--revoke-file` are created `0600`. The admin socket is
+  `0600` and local-only.
+
+## Demo path
+
+1. Start a virtax node/cluster and create two machines, `mch_A` and `mch_B`.
+2. Start `vxkey` as above with a DNS name and trusted TLS certificate.
+3. Mint a token for `mch_A` with `Machine/Get` and `Inside/Exec`.
+4. Point the client at the gateway:
+
+   ```bash
+   export VIRTAX_API=https://vxkey.example.com
+   export VIRTAX_API_KEY="$TOKEN"
+   vx machine get mch_A
+   vx machine exec --no-terminal mch_A -- sh -c 'echo hello from A'
+   ```
+
+5. These must fail with `PERMISSION_DENIED`:
+
+   ```bash
+   vx machine get mch_B                 # allowed method, object outside scope
+   vx machine remove mch_B              # method not in the token
+   vx disk copy dsk_A --name dsk_copy   # method not in the token
+   vx secret get prod/db                # method not in the token
+   ```
+
+6. Revoke and retry:
+
+   ```bash
+   ./vxkey revoke tok_...
+   vx machine exec --no-terminal mch_A -- true   # PERMISSION_DENIED
+   tail -f vxkey-audit.jsonl
+   ```
+
+If a real client makes a preflight call that is not in the token, the audit log
+shows the method and the `method_not_allowed` reason. Add that method to the
+token explicitly; do not widen the method map silently.
+
+## Audit entry
+
+```json
+{"ts":"2026-12-31T00:00:00Z","jti":"tok_...","sub":"ci-runner-42","method":"/virtax.control.machine.Machine/Get","target":"mch_b","decision":"deny","reason":"object_not_allowed"}
+```
+
+## Security notes
+
+- Tokens are bearer credentials. A stolen token can be replayed until `exp`;
+  use short TTLs and revoke. Proof-of-possession is out of scope.
+- Revocation affects new RPCs. A stream already open when revoke runs continues
+  until it ends or the client cancels.
+- The gateway is security-critical. A method missing from the policy table is
+  still denied, because policy starts from the token method allowlist. An
+  unmapped method that a token explicitly allows is method-scoped only.
+- Never expose the admin socket over TCP.
+- Root key and private key are read from files/env; they are never written to
+  the audit log or returned to a client.
+- The JWT-like payload is signed, not encrypted. Do not put secrets in it.
+
+## Limitations / next steps
+
+- One cluster per gateway process; multi-cluster federation is out of scope.
+- No sub-token attenuation yet. Mint separate tokens instead.
+- No database or web UI; revocation and audit are local files.
+- The method map must be extended for new virtax releases and for any workflow
+  that needs object-level restriction.
+- A production version would enforce scopes in the control API itself; this
+  entry demonstrates the boundary while leaving core virtax unpatched.
+
+## Layout
+
+```
+cmd/vxkey/            CLI: keygen, mint, verify, revoke, serve
+internal/token/       Ed25519 claims, signing, verification, revocation store
+internal/proxy/       raw gRPC gateway, method/object policy, protobuf extraction
+internal/audit/       append-only JSONL decisions
+```

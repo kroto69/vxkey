@@ -1,0 +1,8 @@
+# Binaries and runtime state
+/vxkey
+*.key
+vxkey-audit.jsonl
+vxkey-revoked.json
+*.sock
+audit.jsonl
+revoked.json
