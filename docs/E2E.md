@@ -3,10 +3,121 @@
 Everything below is copied from a run against a real single-node virtax 0.1.27
 install, not a fixture. Raw transcripts are in `docs/e2e/`.
 
+- `docs/e2e/before-after.log` — the same calls with the raw cluster key, then with a token
 - `docs/e2e/e2e2.log` — full run of [`scripts/e2e-real.sh`](../scripts/e2e-real.sh)
 - `docs/e2e/e2e-restart.log` — revoked token after a gateway restart
 - `docs/e2e/versions.txt`, `docs/e2e/nodes.json`, `docs/e2e/machines.json`
 - `docs/e2e/revoked-read.json` — persisted revocation set
+
+## Where vxkey sits
+
+A virtax API key grants every caller the same power. vxkey adds one hop so the
+cluster key is held by exactly one process, and callers hold something smaller.
+
+```text
+BEFORE
+  vx / SDK / CI / agent ──── Bearer <cluster key> ─────────────▶ control API :7400
+                             (one key: every method, every machine)
+
+AFTER
+  vx / SDK / CI / agent ──── Bearer <vxkey token> ──▶ vxkey ──── Bearer <cluster key> ──▶ control API :7400
+                                                      │  holds the only copy of the key
+                                                      ├─ verify Ed25519 signature, exp, jti revocation
+                                                      ├─ method allowlist        (deny by default)
+                                                      ├─ object ID from the first protobuf frame
+                                                      └─ one JSONL audit line per decision
+```
+
+| | holds |
+|---|---|
+| caller (vx, SDK, CI, agent) | a token: TTL, allowed methods, allowed object IDs |
+| vxkey | the cluster key (from `VXKEY_UPSTREAM_KEY`), the signing public key |
+| control API | nothing new — it still sees one caller, the gateway |
+
+What the client changes: `VIRTAX_API` (hostname of vxkey) and `VIRTAX_API_KEY`
+(the token). Commands, flags, output and SDK code stay identical. The token
+cannot be widened without the signing key, cannot outlive `--ttl`, and can be cut
+off mid-life with `vxkey revoke`. The cluster key is never written to the audit
+log and never returned in an error.
+
+## Before / after: same client, same calls
+
+Run with [`scripts/before-after.sh`](../scripts/before-after.sh) on the cluster
+host. `demo-a` is the machine the token scopes to, `demo-b` is any other
+machine, `demo-c` is a throwaway used to show what a stolen key can destroy.
+
+BEFORE — `vx` talks to the control API directly with the cluster key:
+
+```
+$ vx node list
+NAME       KIND     ARCHITECTURE  ADDRESS         MEMBERSHIP  PLACEMENT  HEALTH  BUILD
+ctl-0      control  x86-64        10.255.255.251                                 c4473dc9b62ba4b2
+ingress-0  ingress  x86-64        10.255.255.250  serving                alive   c4473dc9b62ba4b2
+worker-0   worker   x86-64        10.255.255.249  serving     included   alive   c4473dc9b62ba4b2
+(exit 0)
+
+$ vx machine get mch_1f0f9e8e0c763b0486c8          # nothing scopes this key to it
+          ID: mch_1f0f9e8e0c763b0486c8
+        Name: demo-b
+       Phase: running
+     Command: sh -c sleep 3600
+(exit 0)
+
+$ vx machine exec --no-terminal mch_1f0f9e8e0c763b0486c8 -- sh -c 'hostname; id'
+demo-b
+uid=0(root) gid=0(root) groups=0(root),10(wheel)
+(exit 0)
+
+$ vx machine stop mch_24798c58c9c63568fac1
+Stopping machine mch_24798c58c9c63568fac1
+(exit 0)
+$ vx machine remove mch_24798c58c9c63568fac1
+Removed the machine mch_24798c58c9c63568fac1.
+Its disks stay: dsk_0d7934aebc2e46a8d4be.
+(exit 0)
+```
+
+One leaked key: cluster topology, any machine's record, a root shell in any
+machine, and machines deleted. `remove` needs the machine stopped first; the key
+can stop it too.
+
+AFTER — identical client, identical calls, pointed at vxkey with a token scoped
+to `demo-a` for `Machine/Get` and `Inside/Exec`:
+
+```
+$ vx machine get mch_922184f05b8899b06d9b          # in scope
+          ID: mch_922184f05b8899b06d9b
+        Name: demo-a
+       Phase: running
+(exit 0)
+
+$ vx machine get mch_1f0f9e8e0c763b0486c8
+error: object_not_allowed
+(exit 6)
+
+$ vx machine exec --no-terminal mch_1f0f9e8e0c763b0486c8 -- sh -c 'hostname; id'
+error: object_not_allowed
+(exit 125)
+
+$ vx machine stop mch_24798c58c9c63568fac1
+error: method_not_allowed
+(exit 6)
+$ vx machine remove mch_24798c58c9c63568fac1
+error: method_not_allowed
+(exit 6)
+
+$ vx node list
+error: method_not_allowed
+(exit 6)
+
+$ vx machine exec --no-terminal mch_922184f05b8899b06d9b -- sh -c 'hostname; id'
+demo-a
+uid=0(root) gid=0(root) groups=0(root),10(wheel)
+(exit 0)
+```
+
+The one call that still works is the one the token names, and it does the real
+work: `demo-a` is the hostname printed from inside the VM.
 
 ## Environment
 

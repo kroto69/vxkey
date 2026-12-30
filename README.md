@@ -22,6 +22,26 @@ vx / SDK ── Bearer <vxkey-token> ──▶ vxkey ── Bearer <cluster-key>
                                       └─ JSONL audit decision
 ```
 
+## Before / after
+
+```text
+BEFORE   vx / SDK / CI / agent ── Bearer <cluster key> ──────────▶ control API
+         one key: every method, every machine, no audit, no expiry by default
+
+AFTER    vx / SDK / CI / agent ── Bearer <vxkey token> ──▶ vxkey ── Bearer <cluster key> ──▶ control API
+                                                          holds the only copy of the key,
+                                                          checks signature / TTL / method / object,
+                                                          writes one audit line per decision
+```
+
+The client changes two environment variables and nothing else. Measured on a
+real cluster, same client and same commands: with the cluster key `vx node list`,
+`vx machine get <other>`, `vx machine exec <other>` and `vx machine remove <other>`
+all succeed; through vxkey with a scoped token they return `method_not_allowed`
+or `object_not_allowed`, while `vx machine get <scoped>` and
+`vx machine exec <scoped>` still work. Full transcripts:
+[docs/E2E.md](docs/E2E.md).
+
 ## What it does
 
 - Verifies a compact `<payload>.<signature>` token with Ed25519.
@@ -234,4 +254,8 @@ cmd/vxkey/            CLI: keygen, mint, verify, revoke, serve
 internal/token/       Ed25519 claims, signing, verification, revocation store
 internal/proxy/       raw gRPC gateway, method/object policy, protobuf extraction
 internal/audit/       append-only JSONL decisions
+scripts/e2e-real.sh         real-cluster checks: allow, deny, stream, tamper, revoke
+scripts/before-after.sh     same calls with the raw key, then with a token
+docs/E2E.md           measured record, commands and output
+docs/e2e/             raw transcripts and cluster snapshots
 ```

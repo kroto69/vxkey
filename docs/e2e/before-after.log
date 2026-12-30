@@ -1,0 +1,87 @@
+
+### BEFORE: vx talks to the control API with the cluster key
+client -> control API   (no gateway, no scope)
+$ /tmp/vx node list
+NAME       KIND     ARCHITECTURE  ADDRESS         MEMBERSHIP  PLACEMENT  HEALTH  BUILD             RULES
+ctl-0      control  x86-64        10.255.255.251                                 c4473dc9b62ba4b2  5-15
+ingress-0  ingress  x86-64        10.255.255.250  serving                alive   c4473dc9b62ba4b2  5-15
+worker-0   worker   x86-64        10.255.255.249  serving     included   alive   c4473dc9b62ba4b2  5-15
+(exit 0)
+$ /tmp/vx machine get mch_1f0f9e8e0c763b0486c8
+          ID: mch_1f0f9e8e0c763b0486c8
+        Name: demo-b
+        Kind: oci
+Architecture: x86-64
+       Phase: running
+      Worker: worker-0
+  Processors: 1 of at most 1
+      Memory: 1 GiB of at most 1 GiB
+     Devices: boot  block  dsk_c1a65bf87a5096439f51
+              eth0  net  net_803f04da9588de6feab9  10.64.0.3  out: everything
+     Command: sh -c sleep 3600
+   Variables: PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+(exit 0)
+$ /tmp/vx machine exec --no-terminal mch_1f0f9e8e0c763b0486c8 -- sh -c hostname; id
+demo-b
+uid=0(root) gid=0(root) groups=0(root),10(wheel)
+(exit 0)
+$ /tmp/vx machine stop mch_24798c58c9c63568fac1
+Stopping machine mch_24798c58c9c63568fac1
+(exit 0)
+$ /tmp/vx machine wait mch_24798c58c9c63568fac1 stopped
+│ Waiting for the machine mch_24798c58c9c63568fac1 to be stopped…
+          ID: mch_24798c58c9c63568fac1
+        Name: demo-c
+        Kind: oci
+Architecture: x86-64
+       Phase: stopped
+  Processors: 1 of at most 1
+      Memory: 1 GiB of at most 1 GiB
+     Devices: boot  block  dsk_0d7934aebc2e46a8d4be
+              eth0  net  net_803f04da9588de6feab9  10.64.0.4  out: everything
+     Command: sh -c sleep 3600 --json
+   Variables: PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+(exit 0)
+$ /tmp/vx machine remove mch_24798c58c9c63568fac1
+Removed the machine mch_24798c58c9c63568fac1.
+Its disks stay: dsk_0d7934aebc2e46a8d4be.
+(exit 0)
+
+### AFTER: the same client, the same calls, but through vxkey with a scoped token
+client -> vxkey -> control API   (cluster key stays inside vxkey)
+$ /tmp/vx machine get mch_922184f05b8899b06d9b
+          ID: mch_922184f05b8899b06d9b
+        Name: demo-a
+        Kind: oci
+Architecture: x86-64
+       Phase: running
+      Worker: worker-0
+  Processors: 1 of at most 1
+      Memory: 1 GiB of at most 1 GiB
+     Devices: boot  block  dsk_d2fb97dc13fe841ea987
+              eth0  net  net_803f04da9588de6feab9  10.64.0.2  out: everything
+     Command: sh -c sleep 3600
+   Variables: PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+(exit 0)
+$ /tmp/vx machine get mch_1f0f9e8e0c763b0486c8
+error: object_not_allowed
+(exit 6)
+$ /tmp/vx machine exec --no-terminal mch_1f0f9e8e0c763b0486c8 -- sh -c hostname; id
+error: object_not_allowed
+(exit 125)
+$ /tmp/vx machine stop mch_24798c58c9c63568fac1
+error: method_not_allowed
+(exit 6)
+$ /tmp/vx machine remove mch_24798c58c9c63568fac1
+error: method_not_allowed
+(exit 6)
+$ /tmp/vx node list
+error: method_not_allowed
+(exit 6)
+$ /tmp/vx machine exec --no-terminal mch_922184f05b8899b06d9b -- sh -c hostname; id
+demo-a
+uid=0(root) gid=0(root) groups=0(root),10(wheel)
+(exit 0)
