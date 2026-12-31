@@ -31,6 +31,37 @@ loads only inside VHS `Hide`; shell client uses scoped token.
 Previous short terminal overview: [vxkey-demo.mp4](docs/video/vxkey-demo.mp4).
 It is a rendered terminal transcript, not a second live VHS capture.
 
+## Quick start
+
+Three steps on a host that can reach the Virtax control API:
+
+```bash
+# 1. install (Linux or macOS; downloads the prebuilt binary)
+curl -fsSL https://raw.githubusercontent.com/kroto69/vxkey/master/scripts/install.sh | sh
+export PATH="$HOME/.local/bin:$PATH"
+
+# 2. point at your cluster and one machine, then let the setup script run
+export VXKEY_UPSTREAM=10.0.0.2:7400
+export VXKEY_ROOT_KEY_FILE=/path/to/cluster-api-key-file
+export VXKEY_MACHINE=mch_yourmachine
+vxkey-quickstart   # or: bash scripts/quickstart.sh
+```
+
+The setup script generates a signing key, starts `vxkey` on `127.0.0.1:7400`,
+and saves a 1-hour token that can only `Get` and `Exec` that one machine.
+
+```bash
+# 3. use it like the normal CLI, only two env vars change
+export VIRTAX_API=localhost
+export VIRTAX_API_KEY="$(cat ~/.config/vxkey/token)"
+vx machine get mch_yourmachine
+```
+
+`bash scripts/quickstart.sh stop` stops the gateway. No Go toolchain, config
+file, or database is needed. Everything lives in `~/.config/vxkey` (audit log,
+revocation state, keys, token). For TLS, multiple tokens, or custom scopes,
+see [Run](#run) and [Key and token management](#key-and-token-management).
+
 ## Before / after
 
 ```text
