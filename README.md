@@ -36,11 +36,11 @@ AFTER    vx / SDK / CI / agent ── Bearer <vxkey token> ──▶ vxkey ─�
 
 The client changes two environment variables and nothing else. Measured on a
 real cluster, same client and same commands: with the cluster key `vx node list`,
-`vx machine get <other>`, `vx machine exec <other>` and `vx machine remove <other>`
-all succeed; through vxkey with a scoped token they return `method_not_allowed`
-or `object_not_allowed`, while `vx machine get <scoped>` and
-`vx machine exec <scoped>` still work. Full transcripts:
-[docs/E2E.md](docs/E2E.md).
+`vx machine get <other>`, and `vx machine exec <other>` succeed. A separate
+throwaway machine is stopped and removed. Through vxkey with a token scoped to
+one other machine, node listing and stop/remove return `method_not_allowed`,
+and calls on the out-of-scope machine return `object_not_allowed`. Scoped Get
+and Exec still work. Full transcript and limits: [docs/E2E.md](docs/E2E.md).
 
 ## What it does
 

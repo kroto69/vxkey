@@ -7,7 +7,7 @@ install, not a fixture. Raw transcripts are in `docs/e2e/`.
 - `docs/e2e/e2e2.log` — full run of [`scripts/e2e-real.sh`](../scripts/e2e-real.sh)
 - `docs/e2e/e2e-restart.log` — revoked token after a gateway restart
 - `docs/e2e/versions.txt`, `docs/e2e/nodes.json`, `docs/e2e/machines.json`
-- `docs/e2e/revoked-read.json` — persisted revocation set
+- `docs/e2e/revoked-read.json` — sanitized evidence copy, not the runtime file; `docs/e2e/README.md` explains its mode and what it proves.
 
 ## Where vxkey sits
 
@@ -116,8 +116,7 @@ uid=0(root) gid=0(root) groups=0(root),10(wheel)
 (exit 0)
 ```
 
-The one call that still works is the one the token names, and it does the real
-work: `demo-a` is the hostname printed from inside the VM.
+The scoped Get/Exec calls return live data and execute inside the VM. Note exit codes: `vx machine exec` reports object denial as 125; unary denials report 6. The raw transcript preserves both.
 
 ## Environment
 
