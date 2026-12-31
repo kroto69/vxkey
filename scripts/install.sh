@@ -21,7 +21,7 @@ dir="${VXKEY_BIN_DIR:-$HOME/.local/bin}"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-curl -fsSL "$base/$asset" -o "$tmp/vxkey"
+curl -fsSL "$base/$asset" -o "$tmp/$asset"
 curl -fsSL "$base/SHA256SUMS" -o "$tmp/SHA256SUMS"
 if command -v sha256sum >/dev/null 2>&1; then
   (cd "$tmp" && grep " $asset\$" SHA256SUMS | sha256sum -c -)
@@ -30,7 +30,7 @@ else
 fi
 
 mkdir -p "$dir"
-install -m 0755 "$tmp/vxkey" "$dir/vxkey"
+install -m 0755 "$tmp/$asset" "$dir/vxkey"
 curl -fsSL https://raw.githubusercontent.com/kroto69/vxkey/master/scripts/quickstart.sh -o "$tmp/vxkey-quickstart"
 install -m 0755 "$tmp/vxkey-quickstart" "$dir/vxkey-quickstart"
 echo "vxkey installed to $dir/vxkey"
