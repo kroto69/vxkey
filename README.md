@@ -31,36 +31,58 @@ loads only inside VHS `Hide`; shell client uses scoped token.
 Previous short terminal overview: [vxkey-demo.mp4](docs/video/vxkey-demo.mp4).
 It is a rendered terminal transcript, not a second live VHS capture.
 
-## Quick start
+## Easy start
 
-Three steps on a host that can reach the Virtax control API:
+**What it does:** vxkey is a gate between your tools and Virtax. The real
+cluster key stays on the gate. Everyone else gets a token that can only touch
+the machines you choose.
+
+**Why use it:** a leaked token no longer opens the whole cluster, every action
+is logged, a token can be revoked without changing the cluster key, and the
+client only changes two environment variables.
+
+Two sides, one small step each.
+
+### Side A — gateway machine (can reach the Virtax control API)
 
 ```bash
-# 1. install (Linux or macOS; downloads the prebuilt binary)
 curl -fsSL https://raw.githubusercontent.com/kroto69/vxkey/master/scripts/install.sh | sh
 export PATH="$HOME/.local/bin:$PATH"
-
-# 2. point at your cluster and one machine, then let the setup script run
-export VXKEY_UPSTREAM=10.0.0.2:7400
-export VXKEY_ROOT_KEY_FILE=/path/to/cluster-api-key-file
-export VXKEY_MACHINE=mch_yourmachine
-vxkey-quickstart   # or: bash scripts/quickstart.sh
+vxkey-up
 ```
 
-The setup script generates a signing key, starts `vxkey` on `127.0.0.1:7400`,
-and saves a 1-hour token that can only `Get` and `Exec` that one machine.
+`vxkey-up` asks four simple things and handles the rest:
+
+1. Virtax API address — used automatically from `VIRTAX_API` when set.
+2. Cluster API key — typed hidden, saved `0600`, never passed in argv.
+3. Machine to allow — picked from the live machine list.
+4. Address clients use — Enter for same machine only, or a host/IP.
+
+It then starts the gateway on port 7400 and writes
+`~/.config/vxkey/client.sh` for the client machine. Run `vxkey-up` again to
+refresh the token without retyping anything; `vxkey-up stop` stops the gateway.
+
+### Side B — client machine (already has the normal `vx` CLI)
+
+Copy the one file over, source it, use `vx` as usual:
 
 ```bash
-# 3. use it like the normal CLI, only two env vars change
-export VIRTAX_API=localhost
-export VIRTAX_API_KEY="$(cat ~/.config/vxkey/token)"
+scp gateway-host:~/.config/vxkey/client.sh ~/vxkey-client.sh
+source ~/vxkey-client.sh
 vx machine get mch_yourmachine
 ```
 
-`bash scripts/quickstart.sh stop` stops the gateway. No Go toolchain, config
-file, or database is needed. Everything lives in `~/.config/vxkey` (audit log,
-revocation state, keys, token). For TLS, multiple tokens, or custom scopes,
-see [Run](#run) and [Key and token management](#key-and-token-management).
+`client.sh` is just two exports:
+
+```bash
+export VIRTAX_API='<gateway address>'
+export VIRTAX_API_KEY='<scoped token>'
+```
+
+No vxkey install is needed on the client. Everything on side A lives in
+`~/.config/vxkey` (keys, token, audit log, revocation state). For TLS,
+multiple machines, custom scopes, or multiple tokens, see [Run](#run) and
+[Key and token management](#key-and-token-management).
 
 ## Before / after
 

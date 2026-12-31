@@ -31,10 +31,10 @@ fi
 
 mkdir -p "$dir"
 install -m 0755 "$tmp/$asset" "$dir/vxkey"
-curl -fsSL https://raw.githubusercontent.com/kroto69/vxkey/master/scripts/quickstart.sh -o "$tmp/vxkey-quickstart"
-install -m 0755 "$tmp/vxkey-quickstart" "$dir/vxkey-quickstart"
+curl -fsSL https://raw.githubusercontent.com/kroto69/vxkey/master/scripts/vxkey-up.sh -o "$tmp/vxkey-up"
+install -m 0755 "$tmp/vxkey-up" "$dir/vxkey-up"
 echo "vxkey installed to $dir/vxkey"
-echo "setup helper installed to $dir/vxkey-quickstart"
+echo "setup helper installed to $dir/vxkey-up"
 case ":$PATH:" in
   *":$dir:"*) ;;
   *) echo "Add it to PATH: export PATH=\"$dir:\$PATH\"" ;;
