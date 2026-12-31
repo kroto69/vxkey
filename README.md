@@ -196,22 +196,27 @@ for each. Re-run it with `scripts/e2e-real.sh`.
    vx machine exec --no-terminal mch_A -- sh -c 'echo hello from A'
    ```
 
-5. These must fail with `PERMISSION_DENIED`:
+5. Expected denials use exact gateway reasons (not one generic status string):
 
-   ```bash
-   vx machine get mch_B                 # allowed method, object outside scope
-   vx machine remove mch_B              # method not in the token
-   vx disk copy dsk_A --name dsk_copy   # method not in the token
-   vx secret get prod/db                # method not in the token
+   ```text
+   vx machine get mch_B  -> object_not_allowed
+   vx machine remove mch_A -> method_not_allowed
    ```
 
-6. Revoke and retry:
+6. Revoke and open a **new** RPC:
 
    ```bash
-   ./vxkey revoke tok_...
-   vx machine exec --no-terminal mch_A -- true   # PERMISSION_DENIED
-   tail -f vxkey-audit.jsonl
+   ./vxkey revoke --admin-sock /tmp/vxkey.sock tok_...
+   vx machine get mch_A  # token revoked
    ```
+
+   Revocation blocks new RPCs. It does not terminate a stream already open.
+   Tokens are bearer credentials and can be replayed until expiry unless revoked;
+   use a short TTL. See [docs/E2E.md](docs/E2E.md) for tested results and exit codes.
+
+7. `scripts/before-after.sh` runs a destructive before/after comparison.
+   `MACHINE_C` is stopped and removed in the direct-key phase. Set it to a
+   disposable test machine only; never point it at a machine with data to keep.
 
 If a real client makes a preflight call that is not in the token, the audit log
 shows the method and the `method_not_allowed` reason. Add that method to the
