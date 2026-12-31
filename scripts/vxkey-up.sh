@@ -95,38 +95,51 @@ chmod 600 "$state/upstream.key"
 api_host="${VIRTAX_API:-${upstream%:*}}"
 api_host="${api_host#*://}"; api_host="${api_host%%/*}"
 
-# 3. Which machine the token may use. Pick from the live list when vx exists.
-machine="${VXKEY_MACHINE:-}"
-[ -n "$machine" ] || machine="$(cat "$state/machines" 2>/dev/null || true)"
-if [ -z "$machine" ]; then
+# 3. Which machines the token may use. Pick from the live list when vx exists.
+machines="${VXKEY_MACHINE:-${VXKEY_MACHINES:-}}"
+[ -n "$machines" ] || machines="$(cat "$state/machines" 2>/dev/null || true)"
+table=""
+resolve_machines() {
+  raw="$1"
+  out=""
+  set -f
+  for tok in $(printf '%s' "$raw" | tr ',' ' '); do
+    if [ "$tok" = "all" ] && [ -n "$table" ]; then
+      ids="$(printf '%s\n' "$table" | awk 'NR>1 && $1 ~ /^mch_/ {print $1}')"
+    elif printf '%s' "$tok" | grep -qE '^[0-9]+$' && [ -n "$table" ]; then
+      ids="$(printf '%s\n' "$table" | awk -v n="$tok" 'NR>1 && $1 ~ /^mch_/ {c++; if (c==n) print $1}')"
+      [ -n "$ids" ] || { echo "no machine number $tok" >&2; set +f; return 1; }
+    else
+      ids="$tok"
+    fi
+    for id in $ids; do
+      [ -n "$id" ] || continue
+      case ",$out," in *",$id,"*) ;; *) out="${out:+$out,}$id" ;; esac
+    done
+  done
+  set +f
+  printf '%s' "$out"
+}
+if [ -z "$machines" ]; then
   if command -v vx >/dev/null 2>&1; then
     if table=$(VIRTAX_API="$api_host" VIRTAX_API_KEY="$key" vx machine list 2>"$state/vx.err"); then
       if printf '%s\n' "$table" | awk 'NR>1 && $1 ~ /^mch_/ {found=1} END {exit !found}'; then
         echo "Machines:" >&2
         printf '%s\n' "$table" | awk 'NR>1 && $1 ~ /^mch_/ {printf "  %d) %-16s %s  %s\n", ++n, $2, $1, $4}' >&2
-        ask "Choose a machine by number or paste its ID [1]: "
-        case "$answer" in
-          '') pick=1 ;;
-          *[!0-9]*) pick="" ;;
-          *) pick="$answer" ;;
-        esac
-        if [ -n "$pick" ]; then
-          machine="$(printf '%s\n' "$table" | awk -v n="$pick" 'NR>1 && $1 ~ /^mch_/ {c++; if (c==n) print $1}')"
-        else
-          machine="$answer"
-        fi
+        ask "Choose machines by number or ID (comma-separated, or 'all') [1]: "
+        machines="$(resolve_machines "${answer:-1}")"
       fi
     else
-      echo "note: could not list machines ($(head -1 "$state/vx.err" 2>/dev/null)); enter the ID manually" >&2
+      echo "note: could not list machines ($(head -1 "$state/vx.err" 2>/dev/null)); enter IDs manually" >&2
     fi
   fi
-  if [ -z "$machine" ]; then
-    ask "Machine ID to allow (mch_...): "
-    machine="$answer"
+  if [ -z "$machines" ]; then
+    ask "Machine IDs to allow (comma-separated, mch_...): "
+    machines="$(resolve_machines "$answer")"
   fi
 fi
-[ -n "$machine" ] || { echo "a machine ID is required" >&2; exit 1; }
-printf '%s\n' "$machine" > "$state/machines"
+[ -n "$machines" ] || { echo "at least one machine ID is required" >&2; exit 1; }
+printf '%s\n' "$machines" > "$state/machines"
 
 # 4. Where clients find the gateway. localhost = same machine only.
 clienthost="${VXKEY_CLIENT_HOST:-}"
@@ -187,16 +200,17 @@ else
   echo "gateway started (pid $pid), log: $state/gateway.log"
 fi
 
-vxkey mint \
-  --key "$state/private.key" \
+set -- --key "$state/private.key" \
   --ttl "${VXKEY_TTL:-1h}" \
   --sub "${VXKEY_SUB:-quickstart}" \
   --method /virtax.control.machine.Machine/Get \
-  --method /virtax.control.inside.Inside/Exec \
-  --machine "$machine" \
-  --out "$state/token" >/dev/null
+  --method /virtax.control.inside.Inside/Exec
+for m in $(printf '%s' "$machines" | tr ',' ' '); do set -- "$@" --machine "$m"; done
+vxkey mint "$@" --out "$state/token" >/dev/null
 chmod 600 "$state/token"
 
+first_machine="${machines%%,*}"
+machine_count="$(printf '%s' "$machines" | tr ',' '\n' | grep -c . || true)"
 token="$(cat "$state/token")"
 (umask 077; cat > "$state/client.sh" <<EOF
 # vxkey client settings. Source this on the client machine.
@@ -211,14 +225,14 @@ cat <<EOF
 Ready.
 
 Gateway:  $upstream via $listen
-Machine:  $machine (Get and Exec only)
+Machines ($machine_count): $machines (Get and Exec only)
 Token:    ${VXKEY_TTL:-1h}, stored in $state/client.sh
 Audit:    $state/audit.jsonl
 
 Client machine (side B):
   1. copy $state/client.sh to the client
   2. source client.sh
-  3. vx machine get $machine
+  3. vx machine get $first_machine
 
 Refresh the token later with: vxkey-up
 Stop the gateway:            vxkey-up stop

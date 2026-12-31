@@ -55,12 +55,25 @@ vxkey-up
 
 1. Virtax API address — used automatically from `VIRTAX_API` when set.
 2. Cluster API key — typed hidden, saved `0600`, never passed in argv.
-3. Machine to allow — picked from the live machine list.
+3. Machines to allow — pick from the live machine list; choose one or
+   several (`1,2`, IDs, or `all`).
 4. Address clients use — Enter for same machine only, or a host/IP.
 
 It then starts the gateway on port 7400 and writes
 `~/.config/vxkey/client.sh` for the client machine. Run `vxkey-up` again to
 refresh the token without retyping anything; `vxkey-up stop` stops the gateway.
+
+With several VMs, one token can cover exactly the machines you picked: `Get`
+and `Exec` work on those and still fail with `object_not_allowed` on the rest.
+Change the allowed set later without prompts:
+
+```bash
+VXKEY_MACHINE="mch_alpha,mch_beta" vxkey-up   # or "all" from the live list
+```
+
+New machines created later are not added automatically; rerun `vxkey-up` after
+creating one. For a different token per client, mint separate tokens with
+`vxkey mint` (see below).
 
 ### Side B — client machine (already has the normal `vx` CLI)
 
