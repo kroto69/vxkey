@@ -22,6 +22,11 @@ vx / SDK ── Bearer <vxkey-token> ──▶ vxkey ── Bearer <cluster-key>
                                       └─ JSONL audit decision
 ```
 
+Demo video (63 s, real cluster): [docs/video/vxkey-demo.mp4](docs/video/vxkey-demo.mp4).
+It is a terminal capture of the same transcript: raw cluster key in the
+"before" half, scoped token through vxkey in the "after" half, then live
+revocation and the audit lines.
+
 ## Before / after
 
 ```text
@@ -41,6 +46,43 @@ throwaway machine is stopped and removed. Through vxkey with a token scoped to
 one other machine, node listing and stop/remove return `method_not_allowed`,
 and calls on the out-of-scope machine return `object_not_allowed`. Scoped Get
 and Exec still work. Full transcript and limits: [docs/E2E.md](docs/E2E.md).
+
+## Why this matters
+
+The other things people build on virtax run workloads — fork a database, migrate
+a live server, scale a machine, give a class of students their own VM. Every one
+of those becomes a credential-spreading problem the moment CI, a bot, or an agent
+drives it: the only credential virtax ships is a cluster-wide key that reads
+secrets, execs into any machine and deletes machines, with no scope, no audit
+and no expiry unless one is set. vxkey is the missing boundary for that
+automation: one gateway holds the cluster key, callers get a short-lived token
+naming the methods and machines they may touch, everything else is denied by
+default, every decision is logged, and a leaked token can be revoked.
+
+## Under the hood
+
+- Raw gRPC with `grpc.UnknownServiceHandler` and a pass-through codec: no
+  generated stubs, so any virtax method can be proxied, and unknown methods are
+  denied by policy instead of failing open.
+- Only the first request frame is decoded, with a small protobuf wire reader,
+  for the methods that need an object check (`Machine/Get`, `Machine/Remove`,
+  `Inside/Exec` → `ExecRequest.start.machine` at path `1.1`, `Disk/Copy`,
+  `Secret/Get` → nested `SecretRef.store/name`). After that frame the stream is
+  forwarded without buffering, headers/trailers/status preserved, cancellation
+  propagated.
+- Two independent deny layers, with distinct reasons in responses and the audit
+  log: `method_not_allowed` (method not in the token) and `object_not_allowed`
+  (method allowed, object outside scope). Bad signature/expiry → `invalid token`,
+  revoked jti → `token revoked`.
+- Tokens are Ed25519-signed `<payload>.<signature>`, held as bearer credentials
+  with an expiry; revocation lives in a `0600` file rewritten atomically and is
+  served over a local Unix socket only.
+
+## What was built during the hackathon
+
+All of `vxkey` (CLI, token/revoke store, gateway, policy, protobuf extraction,
+audit, tests, the real-cluster E2E record) was written during the hackathon.
+virtax itself is unmodified and used as published (0.1.27).
 
 ## What it does
 
