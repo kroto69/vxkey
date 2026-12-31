@@ -1,0 +1,149 @@
+[prep] ensure only demo-a and demo-b are running
+[prep] warm repo checks
+[record] vhs demo.tape
+File: demo.tape
+Output .mp4 demo.mp4
+Set Width 1920
+Set Height 1080
+Set FontSize 22
+Set FontFamily JetBrains Mono
+Set Padding 0
+Set TypingSpeed 11ms
+Require vhs
+Require tmux
+Require jq
+Hide 
+[hidden command: set sanitized prompt, machine IDs, and root-only helper; clear terminal]
+Enter 1
+Sleep 600ms
+Type clear
+Enter 1
+Sleep 400ms
+Show 
+Type # vxkey E2E demo on a real Virtax 0.1.27 cluster: each step states what is tested and the expected outcome
+Enter 1
+Sleep 3s
+Type # Step 1: real environment - date, kernel, repo commit and live cluster nodes should print
+Enter 1
+Sleep 700ms
+Type date -u; uname -r; git -C ~/vxkey rev-parse --short HEAD
+Enter 1
+Sleep 2.6s
+Type rootvx node list
+Enter 1
+Sleep 3.2s
+Type # Step 2: repo gates - go test -race, go vet and go build should all pass
+Enter 1
+Sleep 700ms
+Type cd ~/vxkey && go test -race ./... && go vet ./... && go build ./...
+Enter 1
+Sleep 5s
+Hide 
+[hidden command: start vxkey with root API key from protected file]
+Enter 1
+Sleep 1.2s
+Type clear
+Enter 1
+Sleep 400ms
+Show 
+Type # Step 3: start vxkey, mint a 10m token for demo-a Get+Exec, point the client at vxkey
+Enter 1
+Sleep 700ms
+Type pgrep -a vxkey
+Enter 1
+Sleep 2.6s
+Type /tmp/gw/vxkey mint --key /tmp/gw/private.key --method /virtax.control.machine.Machine/Get --method /virtax.control.inside.Inside/Exec --machine $A --ttl 10m --sub demo-cli --out /tmp/gw/token >/dev/null
+Enter 1
+Sleep 2s
+Type /tmp/gw/vxkey verify --pubkey /tmp/gw/public.key $(cat /tmp/gw/token)
+Enter 1
+Sleep 3.2s
+[command: verify token JTI and set client API variables; token value loaded from protected file]
+Enter 1
+Sleep 2.8s
+Type # Step 4: exec in demo-a should ALLOW and stream one timestamp per second for 5s
+Enter 1
+Sleep 700ms
+Type $VX machine exec --no-terminal $A -- sh -c 'for i in 1 2 3 4 5; do date +%T; sleep 1; done'
+Enter 1
+Sleep 7s
+Type # Step 5: exec in demo-b should DENY object_not_allowed and return a non-zero exit code
+Enter 1
+Sleep 700ms
+Type $VX machine exec --no-terminal $B -- id; echo exit=$?
+Enter 1
+Sleep 2.6s
+Type # Step 6: stop, remove and node list should DENY method_not_allowed; demo-a must stay alive
+Enter 1
+Sleep 700ms
+Type $VX machine stop $B; echo exit=$?
+Enter 1
+Sleep 2.4s
+Type $VX machine remove $B; echo exit=$?
+Enter 1
+Sleep 2.4s
+Type $VX node list; echo exit=$?
+Enter 1
+Sleep 2.4s
+Type $VX machine exec --no-terminal $A -- hostname; echo exit=$?
+Enter 1
+Sleep 2.8s
+Type # Step 7: pane left streams for 14s; pane right revokes token; new RPC denied; original stream completes
+Enter 1
+Sleep 700ms
+Type tmux kill-server 2>/dev/null || true; tmux new-session -d -s demo -x 140 -y 36 'sleep 2; bash /tmp/gw/stream.sh; sleep 20' && tmux split-window -h -t demo && tmux select-layout -t demo even-horizontal && tmux attach -t demo
+Enter 1
+Sleep 3.0s
+Type sudo -n /tmp/gw/vxkey revoke --admin-sock /tmp/gw/admin.sock $JTI
+Enter 1
+Sleep 2.0s
+Type $VX machine get $A; echo exit=$?
+Enter 1
+Sleep 15s
+Type echo left stream ended
+Enter 1
+Sleep 1s
+Type tmux detach
+Enter 1
+Sleep 1.6s
+Type # Step 8: restart vxkey with same revoke file; same token remains denied
+Enter 1
+Sleep 700ms
+Type OLD=$(pgrep -x vxkey); echo old=$OLD
+Enter 1
+Sleep 1.6s
+Hide 
+[hidden command: sudo -n pkill -x vxkey; restart vxkey with same revoked-state file]
+Type clear
+Enter 1
+Sleep 400ms
+Show 
+Type echo old=$OLD new=$(pgrep -x vxkey)
+Enter 1
+Sleep 2s
+Type $VX machine get $A; echo exit=$?
+Enter 1
+Sleep 2.8s
+Type # Audit tail confirms allow, object_not_allowed, method_not_allowed and revoked decisions
+Enter 1
+Sleep 700ms
+Type sudo -n jq -r '[.ts[11:19],.decision,.reason,.method]|@tsv' /tmp/gw/audit.jsonl | tail -8
+Enter 1
+Sleep 5s
+Creating demo.mp4...
+Host your GIF on vhs.charm.sh: vhs publish <file>.gif
+113.240000
+[check] dimensions=1920,1080 size=2453438
+[check] secret scan (root-key patterns and full bearer token only)
+PASS no root key or full token in text artifacts
+[evidence] audit reasons
+      3 allowed
+     17 method_not_allowed
+      1 object_not_allowed
+      6 revoked
+[evidence] target checks
+{"method":"/virtax.control.inside.Inside/Exec","target":"mch_922184f05b8899b06d9b","decision":"allow","reason":"allowed"}
+{"method":"/virtax.control.inside.Inside/Exec","target":"mch_1f0f9e8e0c763b0486c8","decision":"deny","reason":"object_not_allowed"}
+{"method":"/virtax.control.inside.Inside/Exec","target":"mch_922184f05b8899b06d9b","decision":"allow","reason":"allowed"}
+{"method":"/virtax.control.inside.Inside/Exec","target":"mch_922184f05b8899b06d9b","decision":"allow","reason":"allowed"}
+[done] Thu Dec 31 05:39:38 UTC 2026

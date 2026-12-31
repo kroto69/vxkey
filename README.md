@@ -22,10 +22,14 @@ vx / SDK ── Bearer <vxkey-token> ──▶ vxkey ── Bearer <cluster-key>
                                       └─ JSONL audit decision
 ```
 
-Demo video (63 s, real cluster): [docs/video/vxkey-demo.mp4](docs/video/vxkey-demo.mp4).
-It is a terminal capture of the same transcript: raw cluster key in the
-"before" half, scoped token through vxkey in the "after" half, then live
-revocation and the audit lines.
+Real-cluster E2E demo (VHS, 113 s, 1920×1080):
+[MP4](docs/video/demo.mp4) · [tape](docs/video/demo.tape) · [recorder](docs/video/demo.sh) · [run log](docs/video/demo.log) · [expected vs actual](docs/video/results.md).
+The video records live CLI/gateway runs, including real denials, live revoke,
+stream completion, and revoke persistence after gateway restart. Root API key
+loads only inside VHS `Hide`; shell client uses scoped token.
+
+Previous short terminal overview: [vxkey-demo.mp4](docs/video/vxkey-demo.mp4).
+It is a rendered terminal transcript, not a second live VHS capture.
 
 ## Before / after
 
