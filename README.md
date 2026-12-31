@@ -1,5 +1,8 @@
 # vxkey
 
+**Judging? Start here: [vxkey in one page](docs/FOR-JUDGES.md) — what it does,
+why it exists, and what the demo proves.**
+
 Scoped capability gateway for the [virtax](https://virtax.dev) control API.
 
 A virtax API key is all-or-nothing: `ApiKey` has no scope fields, and the
