@@ -1,16 +1,11 @@
-# vxkey in one page
+# What is vxkey?
 
 **vxkey is a gate in front of Virtax. The cluster's master key stays at the
 gate; everyone else gets a small token that only works on chosen machines.**
 
-That is the whole idea. The rest of this page shows why it matters and how to
-see it working.
-
-## The aha moment
-
 Virtax ships one API key. That key can read secrets, exec into any machine,
-copy or delete disks, and remove machines across the whole cluster. Anyone
-who has it — a CI job, a script, an AI agent, a teammate — has the master key.
+copy or delete disks, and remove machines across the whole cluster. Anyone who
+has it — a CI job, a script, an AI agent, a teammate — has the master key.
 
 vxkey turns that master key into key cards:
 
@@ -58,22 +53,43 @@ WITH vxkey
 vxkey does not touch VMs, disks, or nodes. It only decides whether a request
 may continue to the Virtax control API.
 
-## Why use it
+## Common use cases
 
-- **Small blast radius.** A leaked token only opens the machines and actions
-  written on that token. Everything else returns a clear denial.
-- **Safe delegation.** Give a CI job, an agent or a new teammate access to one
-  machine without handing over the cluster key.
-- **See what happened.** Every allow and deny becomes one JSON line: who, what
-  method, which machine, why.
-- **Instant cut-off.** Revoke a token without rotating the cluster key.
-- **No fork, no lock-in.** Virtax core is unchanged; the client changes two
-  environment variables. It works with the existing CLI and SDKs.
+### 1. CI/CD jobs that touch one machine
 
-Why this matters for Virtax as a platform: each project built on top of it —
-CI runners, agents, hosting panels, classrooms — sooner or later needs to give
-someone limited access. vxkey gives them a shared front door instead of each
-one inventing its own credential system.
+A deploy job needs to run commands on the staging VM. Instead of storing the
+cluster key in CI secrets, the job gets a 1-hour token for that VM with `Get`
+and `Exec`. If the CI logs leak the token, prod and every other VM are still
+closed. When the job ends, the token expires on its own.
+
+### 2. AI agents and automation scripts
+
+An agent can run commands in a sandbox VM but must not remove machines, read
+secrets, or touch other machines. Give it a token scoped to that sandbox. Every
+command it runs shows up in the audit log, and a bad run can be cut off with
+one revoke command.
+
+### 3. Teammates and contractors
+
+A new teammate needs shell access to one machine for a week. They get a token
+instead of the cluster key. When the work is done — or immediately, if
+something looks wrong — revoke the token. Nobody has to rotate the cluster key
+or interrupt everyone else.
+
+### 4. Products and panels built on Virtax
+
+Any tool built on Virtax that serves multiple users (hosting panels,
+classrooms, demo environments, internal portals) has the same problem: it
+holds the cluster key for all of its users. The tool can keep the key on its
+own gateway and hand each customer a token for only their machines.
+
+### 5. Shared demo or workshop environments
+
+Each participant gets a token that can `Exec` only their own VM. They cannot
+stop, remove, or snoop on someone else's machine even if they share a cluster.
+
+In all of these the pattern is the same: the master key stays in one process,
+and people and programs get small, expiring, revocable access.
 
 ## How one request flows
 
@@ -87,7 +103,7 @@ Example: a token was issued for machine `demo-a` with `Machine/Get` and
 5. Allowed: vxkey forwards the call to Virtax with the real cluster key.
 6. Denied: the client gets a specific reason and nothing reaches Virtax.
 
-The same request with other values produces named denials:
+The same setup produces named denials:
 
 - another machine → `object_not_allowed`
 - another method (stop, remove, node list) → `method_not_allowed`
@@ -115,37 +131,18 @@ source ~/vxkey-client.sh
 vx machine get mch_yourmachine
 ```
 
-## What the demo video shows
+## What has actually been tested
 
-The 113-second video is a live run against a real Virtax cluster, not a
-mock-up. In order:
-
-1. Real environment: date, kernel, commit, live node list.
-2. Repository gates: `go test -race`, `go vet`, `go build`.
-3. Start vxkey and issue a 10-minute token for one machine (`Get` + `Exec`).
-4. Allowed: streaming `Exec` on `demo-a` returns one timestamp per second.
-5. Denied: `Exec` on `demo-b` returns `object_not_allowed`.
-6. Denied: stop, remove and node list return `method_not_allowed`; `demo-a`
-   is still alive.
-7. Live revoke: while a stream is running, another pane revokes the token.
-   A new RPC is refused (`token revoked`); the already-open stream finishes
-   normally.
-8. Persistence: restart vxkey with the same revocation file; the same token
-   is still refused.
-
-Links: [video](video/demo.mp4) ·
-[what was expected vs seen](video/results.md) ·
-[recording script](video/demo.sh).
-
-## What is real, and where the proof is
-
-- Verified against Virtax 0.1.27 with the real `vx` 0.1.27 client, one control
-  node, one worker and one ingress.
+- Verified against Virtax 0.1.27 with the real `vx` 0.1.27 client on a running
+  cluster: allowed `Get` and streaming `Exec`, denied other machines and
+  methods, revoke, tampered token, and revoke surviving a gateway restart.
 - Raw transcripts: [docs/E2E.md](E2E.md) and [docs/e2e/](e2e/).
-- Before/after on the same calls: [before-after.log](e2e/before-after.log).
-- Audit entries for each decision: [docs/E2E.md](E2E.md#results).
-- Revocation survives restart; token tampering is rejected; allowed `Exec`
-  really returns output from the machine.
+- Same calls with the raw cluster key vs a scoped token:
+  [before-after.log](e2e/before-after.log).
+- Live 113-second recording of the whole flow:
+  [video](video/demo.mp4) ·
+  [expected vs seen](video/results.md) ·
+  [recording script](video/demo.sh).
 
 ## Honest limits
 
@@ -159,7 +156,7 @@ Links: [video](video/demo.mp4) ·
 - Only `Get` and `Exec` are preset in the setup helper. Other methods can be
   added explicitly with `vxkey mint`.
 - vxkey does not patch Virtax core. A production version would put scopes in
-  the control API itself; this entry shows the boundary without changing it.
+  the control API itself; this project shows the boundary without changing it.
 
 ## Where to read more
 

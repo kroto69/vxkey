@@ -1,7 +1,7 @@
 # vxkey
 
-**Judging? Start here: [vxkey in one page](docs/FOR-JUDGES.md) — what it does,
-why it exists, and what the demo proves.**
+**New here? Read [What is vxkey?](docs/OVERVIEW.md) — why it exists, where it
+fits, and common use cases.**
 
 Scoped capability gateway for the [virtax](https://virtax.dev) control API.
 
