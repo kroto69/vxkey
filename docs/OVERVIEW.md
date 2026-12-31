@@ -19,6 +19,27 @@ vxkey turns that master key into key cards:
 The client keeps using the normal `vx` CLI. Only two environment variables
 change: where it connects, and which key it presents.
 
+## 5W1H
+
+- **What:** a scoped credential gateway in front of the Virtax control API.
+  The real cluster key stays in the gateway; clients get short-lived tokens
+  limited to exact methods and machines.
+- **Why:** one Virtax API key can do everything, so any leaked key exposes the
+  whole cluster. vxkey limits the blast radius, logs every decision, and makes
+  access revocable.
+- **Who:** CI/CD jobs, AI agents and automation scripts, teammates and
+  contractors, and multi-user products built on Virtax.
+- **Where:** between the client and the Virtax control API, on a host that can
+  reach the control API (port 7400). It does not run inside VMs or modify
+  Virtax.
+- **When:** whenever a person or process needs only limited Virtax access, or
+  when access must expire and be revocable without rotating the cluster key.
+- **How:** install a prebuilt binary, run `vxkey-up` (API address, cluster key,
+  allowed machines), copy the generated `client.sh` to the client, then use the
+  normal `vx` CLI. The gateway checks signature, expiry, method, object and
+  revocation on each call, then forwards allowed calls with the cluster key and
+  writes one audit line.
+
 ## Where vxkey sits
 
 ```text
